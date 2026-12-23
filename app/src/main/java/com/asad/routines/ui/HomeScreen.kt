@@ -28,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,6 +54,7 @@ fun HomeContent(
     onAdd: () -> Unit,
     isPremium: Boolean = false,
     onPremium: () -> Unit = {},
+    onPrivacy: () -> Unit = {},
 ) {
     Column(
         Modifier
@@ -105,7 +107,12 @@ fun HomeContent(
             color = Palette.Muted,
             modifier = Modifier.padding(horizontal = 8.dp),
         )
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(8.dp))
+        // Google Play requires the privacy policy to be reachable from inside the app.
+        TextButton(onClick = onPrivacy, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+            Text("Privacy policy", style = MaterialTheme.typography.labelMedium, color = Palette.Muted)
+        }
+        Spacer(Modifier.height(16.dp))
     }
 }
 

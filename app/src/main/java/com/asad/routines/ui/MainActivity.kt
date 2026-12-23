@@ -49,6 +49,8 @@ import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.LocalTime
 
+private const val PRIVACY_URL = "https://github.com/asad-butt1/routine-timer/blob/main/PRIVACY.md"
+
 private sealed interface Screen {
     data object Home : Screen
     data object Pick : Screen
@@ -209,6 +211,10 @@ private fun App(incoming: Intent?, onIntentHandled: () -> Unit) {
                 onAdd = { if (atLimit) openPremium() else screen = Screen.Pick },
                 isPremium = premium,
                 onPremium = { openPremium() },
+                onPrivacy = {
+                    // runCatching: a phone without any browser can't open the page.
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_URL))) }
+                },
             )
         }
 
