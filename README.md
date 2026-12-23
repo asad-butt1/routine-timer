@@ -23,7 +23,7 @@ It is a helpful planning tool. It does not diagnose, treat or cure anything.
 - The app is now called **Nudgely**.
 - **Premium through Google Play** (subscription `routines_premium`, base plans `monthly` and `yearly`):
   unlimited routines, **daily reminders** to start a routine on the days you pick (tap the reminder and
-  the routine starts), and a **home screen widget** that starts any routine with one tap.
+  the routine starts), and a **home screen widget** that starts your first 3 routines with one tap.
   No free trial that turns into a charge. "Restore" finds an existing subscription.
 - Google Play's review box after the 3rd finished routine (once).
 - Targets Android 16 (API 36), and the release build is shrunk with R8.

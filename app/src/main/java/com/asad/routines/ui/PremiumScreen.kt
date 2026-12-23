@@ -59,7 +59,7 @@ fun PremiumContent(
             Panel {
                 Benefit("♾️", "Unlimited routines", "Morning, school, bedtime, weekends: as many as you need.")
                 Benefit("⏰", "Reminders to start", "Your phone nudges you at 7:00, on the days you pick. Tap it and the routine starts.")
-                Benefit("🧩", "Home screen widget", "Start any routine with one tap from your home screen.", last = true)
+                Benefit("🧩", "Home screen widget", "Start your first 3 routines with one tap.", last = true)
             }
             Spacer(Modifier.height(16.dp))
             Panel {
