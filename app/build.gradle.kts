@@ -7,14 +7,15 @@ plugins {
 
 android {
     namespace = "com.asad.routines"
-    compileSdk = 35
+    // Paparazzi (screenshots) can only render up to API 35, so its CI job passes -PscreenshotSdk=35.
+    compileSdk = (findProperty("screenshotSdk") as String?)?.toInt() ?: 36
 
     defaultConfig {
         applicationId = "com.asad.routines"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        targetSdk = 36
+        versionCode = 3
+        versionName = "0.2.1"
     }
 
     // Release signing comes from environment variables (set as GitHub secrets in CI).
@@ -33,7 +34,10 @@ android {
     buildTypes {
         release {
             if (keystorePath != null) signingConfig = signingConfigs.getByName("release")
-            isMinifyEnabled = false
+            // R8 shrinks the release build. The mapping file goes inside the .aab for Play's crash reports.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
     compileOptions {
@@ -45,6 +49,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -58,6 +63,8 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.compose.ui:ui-tooling-preview")
+    implementation("com.android.billingclient:billing:8.0.0")
+    implementation("com.google.android.play:review:2.0.2")
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")
 }

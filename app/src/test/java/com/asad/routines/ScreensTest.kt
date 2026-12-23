@@ -18,6 +18,7 @@ import com.asad.routines.ui.PickTemplateContent
 import com.asad.routines.ui.PremiumContent
 import com.asad.routines.ui.RoutinesTheme
 import com.asad.routines.ui.RunContent
+import com.asad.routines.service.PremiumPrices
 import org.junit.Rule
 import org.junit.Test
 
@@ -116,6 +117,20 @@ class ScreensTest {
     }
 
     @Test fun premium() = shot("7_premium") {
-        PremiumContent(onBack = {})
+        PremiumContent(
+            prices = PremiumPrices(monthly = "$2.99", yearly = "$14.99", monthlyTrialDays = 0, yearlyTrialDays = 0),
+            isPremium = false, note = null, onBuy = {}, onRestore = {}, onCode = {}, onBack = {},
+        )
+    }
+
+    @Test fun premiumActive() = shot("7b_premium_active") {
+        PremiumContent(prices = null, isPremium = true, note = null, onBuy = {}, onRestore = {}, onCode = {}, onBack = {})
+    }
+
+    @Test fun editWithReminder() = shot("3b_edit_reminder") {
+        EditContent(
+            draft = morning.copy(remindAt = 7 * 60, remindDays = setOf(1, 2, 3, 4, 5)),
+            isNew = false, onChange = {}, onSave = {}, onDelete = {}, onBack = {}, isPremium = true,
+        )
     }
 }

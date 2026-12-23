@@ -19,5 +19,14 @@ class StepAlarmReceiver : BroadcastReceiver() {
 class RestoreReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         Runner.restore(context)
+        Reminders.scheduleAll(context)
+    }
+}
+
+/** Fires when it's time to start a routine. */
+class ReminderReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val id = intent.getStringExtra(Reminders.EXTRA_ROUTINE) ?: return
+        Reminders.onAlarm(context, id)
     }
 }

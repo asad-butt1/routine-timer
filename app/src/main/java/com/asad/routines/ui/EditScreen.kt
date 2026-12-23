@@ -69,10 +69,13 @@ fun EditContent(
     onSave: () -> Unit,
     onDelete: () -> Unit,
     onBack: () -> Unit,
+    isPremium: Boolean = false,
+    onNeedPremium: () -> Unit = {},
 ) {
     // Which emoji picker is open: "routine", a step id, or null.
     var pickingEmojiFor by remember { mutableStateOf<String?>(null) }
     var pickingTime by remember { mutableStateOf(false) }
+    var pickingRemind by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
 
     Column(
@@ -156,6 +159,76 @@ fun EditContent(
                 }
             }
 
+            Spacer(Modifier.height(12.dp))
+
+            // Reminder (Premium)
+            Panel(padding = 16.dp) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            if (isPremium) "Remind me to start" else "Remind me to start  ✨",
+                            style = MaterialTheme.typography.titleSmall, color = Palette.Ink,
+                        )
+                        Text(
+                            if (isPremium) "A nudge at the same time on the days you pick."
+                            else "Premium: a nudge at the same time on the days you pick.",
+                            style = MaterialTheme.typography.bodySmall, color = Palette.Muted,
+                        )
+                    }
+                    Switch(
+                        checked = isPremium && draft.remindAt != null,
+                        onCheckedChange = { on ->
+                            when {
+                                !isPremium -> onNeedPremium()
+                                on -> pickingRemind = true
+                                else -> onChange(draft.copy(remindAt = null))
+                            }
+                        },
+                        colors = SwitchDefaults.colors(checkedTrackColor = Palette.Iris),
+                    )
+                }
+                if (isPremium) draft.remindAt?.let { remindAt ->
+                    Spacer(Modifier.height(10.dp))
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Palette.IrisSoft)
+                            .clickable { pickingRemind = true }
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                    ) {
+                        Text(
+                            "At ${Engine.timeOfDay(remindAt)} · ${Engine.daysLabel(draft.remindDays)}  ✎",
+                            style = MaterialTheme.typography.titleMedium, color = Palette.IrisDeep,
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Engine.DAY_SHORT.forEachIndexed { i, label ->
+                            val day = i + 1
+                            val on = day in draft.remindDays
+                            Box(
+                                Modifier
+                                    .weight(1f)
+                                    .height(40.dp)
+                                    .clip(CircleShape)
+                                    .background(if (on) Palette.Iris else Palette.Line)
+                                    .clickable {
+                                        val days = if (on) draft.remindDays - day else draft.remindDays + day
+                                        if (days.isNotEmpty()) onChange(draft.copy(remindDays = days))
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    label.take(1),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (on) androidx.compose.ui.graphics.Color.White else Palette.Muted,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             Spacer(Modifier.height(22.dp))
             Row(verticalAlignment = Alignment.Bottom) {
                 Text("Steps", style = MaterialTheme.typography.titleLarge, color = Palette.Ink, modifier = Modifier.weight(1f))
@@ -227,10 +300,20 @@ fun EditContent(
     }
 
     if (pickingTime) {
-        FinishTimeDialog(
+        TimeDialog(
+            title = "Finish by",
             initial = draft.finishBy ?: (8 * 60),
             onPick = { onChange(draft.copy(finishBy = it)); pickingTime = false },
             onDismiss = { pickingTime = false },
+        )
+    }
+
+    if (pickingRemind) {
+        TimeDialog(
+            title = "Remind me at",
+            initial = draft.remindAt ?: draft.finishBy?.let { (it - draft.totalMinutes).mod(24 * 60) } ?: (7 * 60),
+            onPick = { onChange(draft.copy(remindAt = it)); pickingRemind = false },
+            onDismiss = { pickingRemind = false },
         )
     }
 
@@ -370,11 +453,11 @@ private fun EmojiPicker(onPick: (String) -> Unit, onDismiss: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun FinishTimeDialog(initial: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
+private fun TimeDialog(title: String, initial: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
     val state = rememberTimePickerState(initialHour = initial / 60, initialMinute = initial % 60, is24Hour = false)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Finish by") },
+        title = { Text(title) },
         text = { TimeInput(state = state) },
         confirmButton = { TextButton(onClick = { onPick(state.hour * 60 + state.minute) }) { Text("Set") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },

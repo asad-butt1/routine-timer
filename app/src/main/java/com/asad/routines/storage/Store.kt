@@ -1,6 +1,7 @@
 package com.asad.routines.storage
 
 import android.content.Context
+import com.asad.routines.data.ALL_DAYS
 import com.asad.routines.data.Completion
 import com.asad.routines.data.Routine
 import com.asad.routines.data.RunState
@@ -9,6 +10,8 @@ import com.asad.routines.data.Templates
 import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import java.util.UUID
 
 /** Saves routines, history and the running routine on the phone. Nothing leaves the device. */
@@ -116,9 +119,27 @@ class Store private constructor(private val prefs: SharedPreferences) {
 
     // ---- Settings ----
 
+    private val _premium = MutableStateFlow(prefs.getBoolean("premium", false) || prefs.getBoolean("codeAccess", false))
+
+    /** Whether Premium is active: confirmed by Google Play, or opened with an access code. */
+    val premiumState: StateFlow<Boolean> = _premium
+
     var premium: Boolean
-        get() = prefs.getBoolean("premium", false)
-        set(v) = prefs.edit().putBoolean("premium", v).apply()
+        get() = _premium.value
+        set(v) {
+            _premium.value = v || prefs.getBoolean("codeAccess", false)
+            prefs.edit().putBoolean("premium", v).apply()
+        }
+
+    /** Opens Premium after a valid access code. Google Play checks don't undo it. */
+    fun unlockWithCode() {
+        prefs.edit().putBoolean("codeAccess", true).apply()
+        _premium.value = true
+    }
+
+    var reviewAsked: Boolean
+        get() = prefs.getBoolean("reviewAsked", false)
+        set(v) = prefs.edit().putBoolean("reviewAsked", v).apply()
 
     var askedNotifications: Boolean
         get() = prefs.getBoolean("askedNotifications", false)
@@ -136,6 +157,8 @@ class Store private constructor(private val prefs: SharedPreferences) {
         }
         val o = JSONObject().put("id", r.id).put("name", r.name).put("emoji", r.emoji).put("steps", steps)
         r.finishBy?.let { o.put("finishBy", it) }
+        r.remindAt?.let { o.put("remindAt", it) }
+        o.put("remindDays", JSONArray(r.remindDays.sorted()))
         return o
     }
 
@@ -151,6 +174,9 @@ class Store private constructor(private val prefs: SharedPreferences) {
             emoji = o.getString("emoji"),
             steps = steps,
             finishBy = if (o.has("finishBy")) o.getInt("finishBy") else null,
+            remindAt = if (o.has("remindAt")) o.getInt("remindAt") else null,
+            remindDays = o.optJSONArray("remindDays")?.let { d -> (0 until d.length()).map { d.getInt(it) }.toSet() }
+                ?: ALL_DAYS,
         )
     }
 }

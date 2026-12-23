@@ -16,6 +16,10 @@ data class Routine(
     val steps: List<Step>,
     /** Optional "finish by" time, in minutes after midnight (e.g. 8:05 → 485). */
     val finishBy: Int? = null,
+    /** Optional daily reminder to start this routine, in minutes after midnight. Premium. */
+    val remindAt: Int? = null,
+    /** Days the reminder rings on, 1 = Monday … 7 = Sunday. */
+    val remindDays: Set<Int> = ALL_DAYS,
 ) {
     val totalMinutes: Int get() = steps.sumOf { it.minutes }
 }
@@ -48,3 +52,5 @@ data class RunState(
 const val FREE_ROUTINE_LIMIT = 2
 
 const val MAX_STEP_MINUTES = 120
+
+val ALL_DAYS: Set<Int> = (1..7).toSet()

@@ -1,4 +1,4 @@
-# Routine Timer (working name)
+# Nudgely: ADHD Routine Timer
 
 A calm, simple routine timer for people with ADHD (and anyone who loses track of time).
 You set up a routine once, like "Morning", then the app walks you through it **one step at a time**
@@ -18,13 +18,23 @@ It is a helpful planning tool. It does not diagnose, treat or cure anything.
 - **Free plan**: 2 routines, no ads. Premium (more routines and extras) is shown but not on sale yet.
 - Everything stays on the phone. No account, no internet needed.
 
+## What's new in version 0.2
+
+- The app is now called **Nudgely**.
+- **Premium through Google Play** (subscription `routines_premium`, base plans `monthly` and `yearly`):
+  unlimited routines, **daily reminders** to start a routine on the days you pick (tap the reminder and
+  the routine starts), and a **home screen widget** that starts your first 3 routines with one tap.
+  No free trial that turns into a charge. "Restore" finds an existing subscription.
+- Google Play's review box after the 3rd finished routine (once).
+- Targets Android 16 (API 36), and the release build is shrunk with R8.
+
 ## Getting the app onto your phone
 
 Every time code is pushed to GitHub, GitHub builds the app automatically.
 
 1. On GitHub, open this repository and click the **Actions** tab.
 2. Click the latest **Build app** run with a green check mark.
-3. Scroll to **Artifacts** and download **RoutineTimer-apk**. It's a .zip; inside is `app-debug.apk`.
+3. Scroll to **Artifacts** and download **Nudgely-apk**. It's a .zip; inside is `app-debug.apk`.
 4. Send the .apk to your Android phone and open it. Allow installing from this source when Android asks.
 
 Screenshots of every screen are rebuilt on each push and kept on the `screenshots` branch.

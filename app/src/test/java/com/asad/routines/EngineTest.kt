@@ -91,4 +91,34 @@ class EngineTest {
         assertEquals("1 hr 5 min", Engine.duration(65))
         assertEquals("25 min", Engine.duration(25))
     }
+
+    @Test fun reminderLaterToday() {
+        // Monday 6:00, reminder 7:00 every day → today.
+        assertEquals(0, Engine.daysUntilReminder(7 * 60, (1..7).toSet(), weekday = 1, nowMinute = 6 * 60))
+    }
+
+    @Test fun reminderAlreadyPassedToday() {
+        assertEquals(1, Engine.daysUntilReminder(7 * 60, (1..7).toSet(), weekday = 1, nowMinute = 7 * 60))
+    }
+
+    @Test fun reminderWeekdaysFromFriday() {
+        // Friday 8:00, weekdays only → next Monday (3 days).
+        assertEquals(3, Engine.daysUntilReminder(7 * 60, setOf(1, 2, 3, 4, 5), weekday = 5, nowMinute = 8 * 60))
+    }
+
+    @Test fun reminderSameDayNextWeek() {
+        // Only Wednesdays, it's Wednesday after the time → 7 days.
+        assertEquals(7, Engine.daysUntilReminder(7 * 60, setOf(3), weekday = 3, nowMinute = 9 * 60))
+    }
+
+    @Test fun noReminder() {
+        assertNull(Engine.daysUntilReminder(null, setOf(1), weekday = 1, nowMinute = 0))
+        assertNull(Engine.daysUntilReminder(60, emptySet(), weekday = 1, nowMinute = 0))
+    }
+
+    @Test fun daysLabels() {
+        assertEquals("Every day", Engine.daysLabel((1..7).toSet()))
+        assertEquals("Weekdays", Engine.daysLabel(setOf(1, 2, 3, 4, 5)))
+        assertEquals("Mon, Wed", Engine.daysLabel(setOf(3, 1)))
+    }
 }
