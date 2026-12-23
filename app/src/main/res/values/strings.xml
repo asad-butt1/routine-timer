@@ -1,3 +1,6 @@
 <resources>
-    <string name="app_name">Routine Timer</string>
+    <string name="app_name">Nudgely</string>
+    <string name="widget_title">Start a routine</string>
+    <string name="widget_locked">The widget is part of Premium. Tap to see Premium.</string>
+    <string name="widget_description">Start any routine with one tap.</string>
 </resources>

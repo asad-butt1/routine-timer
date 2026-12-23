@@ -114,4 +114,29 @@ object Engine {
         minutes % 60 == 0 -> "${minutes / 60} hr"
         else -> "${minutes / 60} hr ${minutes % 60} min"
     }
+
+    /**
+     * How many days from today the next reminder rings (0 = later today), or null if none.
+     * [weekday] is today's day, 1 = Monday … 7 = Sunday; [nowMinute] is minutes after midnight.
+     */
+    fun daysUntilReminder(remindAt: Int?, days: Set<Int>, weekday: Int, nowMinute: Int): Int? {
+        if (remindAt == null || days.isEmpty()) return null
+        for (ahead in 0..7) {
+            val day = (weekday - 1 + ahead) % 7 + 1
+            if (day !in days) continue
+            if (ahead == 0 && remindAt <= nowMinute) continue
+            return ahead
+        }
+        return null
+    }
+
+    /** "Every day", "Weekdays", "Weekends" or e.g. "Mon, Wed, Fri". */
+    fun daysLabel(days: Set<Int>): String = when (days) {
+        ALL_DAYS -> "Every day"
+        setOf(1, 2, 3, 4, 5) -> "Weekdays"
+        setOf(6, 7) -> "Weekends"
+        else -> days.sorted().joinToString(", ") { DAY_SHORT[it - 1] }
+    }
+
+    val DAY_SHORT = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 }

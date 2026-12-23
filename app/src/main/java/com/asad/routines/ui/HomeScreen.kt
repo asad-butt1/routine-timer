@@ -51,6 +51,8 @@ fun HomeContent(
     onStart: (Routine) -> Unit,
     onEdit: (Routine) -> Unit,
     onAdd: () -> Unit,
+    isPremium: Boolean = false,
+    onPremium: () -> Unit = {},
 ) {
     Column(
         Modifier
@@ -92,6 +94,10 @@ fun HomeContent(
         }
 
         AddCard(atFreeLimit = atFreeLimit, onClick = onAdd)
+        if (!isPremium) {
+            Spacer(Modifier.height(14.dp))
+            SoftButton("✨  Get reminders with Premium", onClick = onPremium, modifier = Modifier.fillMaxWidth())
+        }
         Spacer(Modifier.height(28.dp))
         Text(
             "Tip: start your routine the moment you wake up, before you pick up anything else.",

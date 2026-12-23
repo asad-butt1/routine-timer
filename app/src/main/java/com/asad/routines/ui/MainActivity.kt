@@ -1,6 +1,7 @@
 package com.asad.routines.ui
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioManager
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -38,6 +40,9 @@ import com.asad.routines.data.FREE_ROUTINE_LIMIT
 import com.asad.routines.data.Routine
 import com.asad.routines.data.RunState
 import com.asad.routines.data.Templates
+import com.asad.routines.service.Billing
+import com.asad.routines.service.Reminders
+import com.asad.routines.service.RoutinesWidget
 import com.asad.routines.service.Runner
 import com.asad.routines.storage.Store
 import kotlinx.coroutines.delay
@@ -47,29 +52,45 @@ import java.time.LocalTime
 private sealed interface Screen {
     data object Home : Screen
     data object Pick : Screen
-    data object Premium : Screen
+    /** [back] is where "back" returns to, e.g. a routine being edited. */
+    data class Premium(val back: Screen? = null) : Screen
     data class Edit(val draft: Routine, val isNew: Boolean) : Screen
     data object Run : Screen
     data class Done(val routine: Routine, val tookMs: Long) : Screen
 }
 
 class MainActivity : ComponentActivity() {
+    /** The latest intent from a reminder or the widget, until the app has acted on it. */
+    private val pendingIntent = mutableStateOf<Intent?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         Runner.restore(this)
+        if (savedInstanceState == null) pendingIntent.value = intent
         setContent {
             RoutinesTheme {
-                Box(Modifier.fillMaxSize().background(Palette.Cream)) { App() }
+                Box(Modifier.fillMaxSize().background(Palette.Cream)) {
+                    App(pendingIntent.value, onIntentHandled = { pendingIntent.value = null })
+                }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        pendingIntent.value = intent
     }
 }
 
 @Composable
-private fun App() {
+private fun App(incoming: Intent?, onIntentHandled: () -> Unit) {
     val context = LocalContext.current
     val store = remember { Store.get(context) }
+    val premium by store.premiumState.collectAsState()
+    val prices by Billing.prices.collectAsState()
+    var premiumNote by remember { mutableStateOf<String?>(null) }
 
     var routines by remember { mutableStateOf(store.routines()) }
     var completions by remember { mutableStateOf(store.completions()) }
@@ -97,6 +118,7 @@ private fun App() {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 refreshAlerts()
+                Billing.refresh(context)
                 run = store.run()
                 if (run != null && screen == Screen.Home) screen = Screen.Run
             }
@@ -138,12 +160,39 @@ private fun App() {
         routines = store.routines()
         completions = store.completions()
         screen = Screen.Home
+        RoutinesWidget.refresh(context)
+    }
+
+    fun openPremium(back: Screen? = null) {
+        premiumNote = null
+        screen = Screen.Premium(back)
+    }
+
+    // A tap on a reminder or the widget: start that routine (or show the one already running).
+    LaunchedEffect(incoming) {
+        val i = incoming ?: return@LaunchedEffect
+        val startId = i.getStringExtra(Reminders.EXTRA_ROUTINE)
+        when {
+            startId != null -> {
+                val current = store.run()
+                val routine = store.routine(startId)
+                if (current == null && routine != null && routine.steps.isNotEmpty()) {
+                    run = Runner.start(context, routine)
+                    screen = Screen.Run
+                } else if (current != null) {
+                    run = current
+                    screen = Screen.Run
+                }
+            }
+            i.getBooleanExtra(RoutinesWidget.EXTRA_OPEN_PREMIUM, false) -> openPremium()
+        }
+        onIntentHandled()
     }
 
     when (val s = screen) {
         Screen.Home -> {
             val today = LocalDate.now().toEpochDay()
-            val atLimit = !store.premium && routines.size >= FREE_ROUTINE_LIMIT
+            val atLimit = !premium && routines.size >= FREE_ROUTINE_LIMIT
             HomeContent(
                 greeting = greeting(LocalTime.now().hour),
                 routines = routines,
@@ -157,7 +206,9 @@ private fun App() {
                     screen = Screen.Run
                 },
                 onEdit = { r -> screen = Screen.Edit(r, isNew = false) },
-                onAdd = { screen = if (atLimit) Screen.Premium else Screen.Pick },
+                onAdd = { if (atLimit) openPremium() else screen = Screen.Pick },
+                isPremium = premium,
+                onPremium = { openPremium() },
             )
         }
 
@@ -171,9 +222,35 @@ private fun App() {
             )
         }
 
-        Screen.Premium -> {
-            BackHandler { goHome() }
-            PremiumContent(onBack = ::goHome)
+        is Screen.Premium -> {
+            val back: () -> Unit = {
+                val b = s.back
+                if (b != null) screen = b else goHome()
+            }
+            BackHandler { back() }
+            PremiumContent(
+                prices = prices,
+                isPremium = premium,
+                note = premiumNote,
+                onBuy = { yearly ->
+                    val activity = context as? Activity
+                    if (activity == null || !Billing.buy(activity, yearly)) {
+                        premiumNote = "Premium isn't available right now. Check your internet and try again."
+                        Billing.refresh(context)
+                    }
+                },
+                onRestore = {
+                    premiumNote = null
+                    Billing.restore(context) { found ->
+                        premiumNote = when (found) {
+                            true -> "Premium restored. Enjoy!"
+                            false -> "No Premium found on this Google account."
+                            null -> "Couldn't reach Google Play. Try again in a moment."
+                        }
+                    }
+                },
+                onBack = back,
+            )
         }
 
         is Screen.Edit -> {
@@ -183,16 +260,21 @@ private fun App() {
                 isNew = s.isNew,
                 onChange = { screen = s.copy(draft = it) },
                 onSave = {
-                    store.save(s.draft.copy(name = s.draft.name.trim(), steps = s.draft.steps.map { it.copy(title = it.title.trim()) }))
+                    val saved = s.draft.copy(name = s.draft.name.trim(), steps = s.draft.steps.map { it.copy(title = it.title.trim()) })
+                    store.save(saved)
+                    Reminders.schedule(context, saved)
                     goHome()
                 },
                 onDelete = {
+                    Reminders.cancel(context, s.draft.id)
                     if (run?.routineId == s.draft.id) Runner.stop(context)
                     store.delete(s.draft.id)
                     run = store.run()
                     goHome()
                 },
                 onBack = ::goHome,
+                isPremium = premium,
+                onNeedPremium = { openPremium(back = s) },
             )
         }
 
@@ -218,6 +300,17 @@ private fun App() {
 
         is Screen.Done -> {
             BackHandler { goHome() }
+            // After the 3rd finished routine, ask Google Play to show its review box (once ever;
+            // Play may still skip it).
+            LaunchedEffect(Unit) {
+                if (!store.reviewAsked && store.completions().size >= 3) {
+                    (context as? Activity)?.let { activity ->
+                        delay(1500)
+                        store.reviewAsked = true
+                        ReviewPrompt.show(activity)
+                    }
+                }
+            }
             DoneContent(
                 routine = s.routine,
                 tookMs = s.tookMs,
