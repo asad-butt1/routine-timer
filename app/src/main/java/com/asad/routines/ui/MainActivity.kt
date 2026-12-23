@@ -35,6 +35,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.asad.routines.data.AccessCode
 import com.asad.routines.data.Engine
 import com.asad.routines.data.FREE_ROUTINE_LIMIT
 import com.asad.routines.data.Routine
@@ -253,6 +254,16 @@ private fun App(incoming: Intent?, onIntentHandled: () -> Unit) {
                             false -> "No Premium found on this Google account."
                             null -> "Couldn't reach Google Play. Try again in a moment."
                         }
+                    }
+                },
+                onCode = { code ->
+                    if (AccessCode.isValid(code)) {
+                        store.unlockWithCode()
+                        Reminders.scheduleAll(context)
+                        RoutinesWidget.refresh(context)
+                        premiumNote = "Code accepted. Premium is open."
+                    } else {
+                        premiumNote = "That code didn't work. Check it and try again."
                     }
                 },
                 onBack = back,

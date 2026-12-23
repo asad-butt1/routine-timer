@@ -119,17 +119,23 @@ class Store private constructor(private val prefs: SharedPreferences) {
 
     // ---- Settings ----
 
-    private val _premium = MutableStateFlow(prefs.getBoolean("premium", false))
+    private val _premium = MutableStateFlow(prefs.getBoolean("premium", false) || prefs.getBoolean("codeAccess", false))
 
-    /** Whether Premium is active, as last confirmed by Google Play. Screens watch [premiumState]. */
+    /** Whether Premium is active: confirmed by Google Play, or opened with an access code. */
     val premiumState: StateFlow<Boolean> = _premium
 
     var premium: Boolean
         get() = _premium.value
         set(v) {
-            _premium.value = v
+            _premium.value = v || prefs.getBoolean("codeAccess", false)
             prefs.edit().putBoolean("premium", v).apply()
         }
+
+    /** Opens Premium after a valid access code. Google Play checks don't undo it. */
+    fun unlockWithCode() {
+        prefs.edit().putBoolean("codeAccess", true).apply()
+        _premium.value = true
+    }
 
     var reviewAsked: Boolean
         get() = prefs.getBoolean("reviewAsked", false)

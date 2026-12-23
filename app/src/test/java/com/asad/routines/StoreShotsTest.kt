@@ -132,7 +132,7 @@ class StoreShotsTest {
     @Test fun premium() = shot("store_7_premium") {
         PremiumContent(
             prices = PremiumPrices(monthly = "$2.99", yearly = "$14.99", monthlyTrialDays = 0, yearlyTrialDays = 0),
-            isPremium = false, note = null, onBuy = {}, onRestore = {}, onBack = {},
+            isPremium = false, note = null, onBuy = {}, onRestore = {}, onCode = {}, onBack = {},
         )
     }
 }

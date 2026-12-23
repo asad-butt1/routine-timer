@@ -11,12 +11,18 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.fillMaxWidth
 import com.asad.routines.service.PremiumPrices
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -33,8 +39,16 @@ fun PremiumContent(
     note: String?,
     onBuy: (yearly: Boolean) -> Unit,
     onRestore: () -> Unit,
+    onCode: (String) -> Unit,
     onBack: () -> Unit,
 ) {
+    var askCode by remember { mutableStateOf(false) }
+    if (askCode) {
+        CodeDialog(
+            onUnlock = { askCode = false; onCode(it) },
+            onDismiss = { askCode = false },
+        )
+    }
     Column(
         Modifier
             .fillMaxSize()
@@ -96,15 +110,34 @@ fun PremiumContent(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(4.dp))
-                TextButton(onClick = onRestore, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                    Text(
-                        if (prices == null) "Connecting to Google Play… Tap to retry" else "Already paid? Restore",
-                        style = MaterialTheme.typography.labelMedium, color = Palette.Muted,
-                    )
+                Row(Modifier.align(Alignment.CenterHorizontally)) {
+                    TextButton(onClick = onRestore) {
+                        Text(
+                            if (prices == null) "Connecting… Tap to retry" else "Already paid? Restore",
+                            style = MaterialTheme.typography.labelMedium, color = Palette.Muted,
+                        )
+                    }
+                    TextButton(onClick = { askCode = true }) {
+                        Text("Have a code?", style = MaterialTheme.typography.labelMedium, color = Palette.Muted)
+                    }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun CodeDialog(onUnlock: (String) -> Unit, onDismiss: () -> Unit) {
+    var code by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Enter your code") },
+        text = { OutlinedTextField(value = code, onValueChange = { code = it }, singleLine = true) },
+        confirmButton = {
+            TextButton(onClick = { onUnlock(code) }, enabled = code.isNotBlank()) { Text("Unlock") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 @Composable

@@ -14,8 +14,8 @@ android {
         applicationId = "com.asad.routines"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.2.1"
     }
 
     // Release signing comes from environment variables (set as GitHub secrets in CI).

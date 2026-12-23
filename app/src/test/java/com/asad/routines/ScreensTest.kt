@@ -119,12 +119,12 @@ class ScreensTest {
     @Test fun premium() = shot("7_premium") {
         PremiumContent(
             prices = PremiumPrices(monthly = "$2.99", yearly = "$14.99", monthlyTrialDays = 0, yearlyTrialDays = 0),
-            isPremium = false, note = null, onBuy = {}, onRestore = {}, onBack = {},
+            isPremium = false, note = null, onBuy = {}, onRestore = {}, onCode = {}, onBack = {},
         )
     }
 
     @Test fun premiumActive() = shot("7b_premium_active") {
-        PremiumContent(prices = null, isPremium = true, note = null, onBuy = {}, onRestore = {}, onBack = {})
+        PremiumContent(prices = null, isPremium = true, note = null, onBuy = {}, onRestore = {}, onCode = {}, onBack = {})
     }
 
     @Test fun editWithReminder() = shot("3b_edit_reminder") {
