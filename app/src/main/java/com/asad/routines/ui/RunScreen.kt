@@ -1,6 +1,11 @@
 package com.asad.routines.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -24,7 +29,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,6 +39,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -57,7 +67,7 @@ fun RunContent(
     onStop: () -> Unit,
     onCancelStop: () -> Unit,
 ) {
-    val step = routine.steps[run.stepIndex]
+    val haptics = LocalHapticFeedback.current
     val next = routine.steps.getOrNull(run.stepIndex + 1)
     val left = Engine.leftMs(run, now)
     val over = left < 0
@@ -85,13 +95,23 @@ fun RunContent(
 
         Spacer(Modifier.weight(0.6f))
 
-        Text(step.emoji, fontSize = 52.sp)
-        Spacer(Modifier.height(4.dp))
-        Text(
-            step.title,
-            style = MaterialTheme.typography.headlineLarge, color = Palette.Ink,
-            textAlign = TextAlign.Center,
-        )
+        AnimatedContent(
+            targetState = run.stepIndex,
+            transitionSpec = { slideStep(forward = targetState > initialState) },
+            modifier = Modifier.fillMaxWidth(),
+            label = "step",
+        ) { index ->
+            val step = routine.steps[index]
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(step.emoji, fontSize = 52.sp)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    step.title,
+                    style = MaterialTheme.typography.headlineLarge, color = Palette.Ink,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
 
         Spacer(Modifier.height(20.dp))
 
@@ -100,12 +120,15 @@ fun RunContent(
             Modifier.fillMaxWidth(0.78f).widthIn(max = 320.dp).aspectRatio(1f),
             contentAlignment = Alignment.Center,
         ) {
-            val track = if (over) Palette.SunSoft else Palette.IrisSoft
-            val fill = when {
-                over -> Palette.Sun
-                run.isPaused -> Palette.Muted
-                else -> Palette.Iris
-            }
+            val track by animateColorAsState(if (over) Palette.SunSoft else Palette.IrisSoft, label = "track")
+            val fill by animateColorAsState(
+                when {
+                    over -> Palette.Sun
+                    run.isPaused -> Palette.Muted
+                    else -> Palette.Iris
+                },
+                label = "fill",
+            )
             Canvas(Modifier.fillMaxSize()) {
                 val stroke = size.minDimension * 0.085f
                 val inset = stroke / 2
@@ -174,7 +197,10 @@ fun RunContent(
         Spacer(Modifier.height(12.dp))
         BigButton(
             text = if (next == null) "✓  Finish" else "✓  Done",
-            onClick = onDone,
+            onClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                onDone()
+            },
             color = if (over) Palette.Mint else Palette.Iris,
         )
         Spacer(Modifier.height(16.dp))
@@ -196,18 +222,20 @@ fun RunContent(
 private fun StepBar(count: Int, current: Int) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         repeat(count) { i ->
+            val color by animateColorAsState(
+                when {
+                    i < current -> Palette.Mint
+                    i == current -> Palette.Iris
+                    else -> Palette.Line
+                },
+                label = "step bar",
+            )
             Box(
                 Modifier
                     .weight(1f)
                     .height(6.dp)
                     .clip(RoundedCornerShape(3.dp))
-                    .background(
-                        when {
-                            i < current -> Palette.Mint
-                            i == current -> Palette.Iris
-                            else -> Palette.Line
-                        }
-                    )
+                    .background(color)
             )
         }
     }
@@ -231,9 +259,14 @@ private fun FinishLine(finishAt: Int, ahead: Int?) {
     }
 }
 
-/** The celebration at the end. */
+/** The celebration at the end. [still] freezes the animation at a moment between 0 and 1 (for screenshots). */
 @Composable
-fun DoneContent(routine: Routine, tookMs: Long, streak: Int, onHome: () -> Unit) {
+fun DoneContent(routine: Routine, tookMs: Long, streak: Int, onHome: () -> Unit, still: Float? = null) {
+    val pop = remember { Animatable(if (still == null) 0.5f else 1f) }
+    LaunchedEffect(Unit) {
+        pop.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow))
+    }
+    Confetti(still)
     val minutes = ((tookMs + 30_000) / Engine.MINUTE).toInt().coerceAtLeast(1)
     Column(
         Modifier
@@ -245,7 +278,14 @@ fun DoneContent(routine: Routine, tookMs: Long, streak: Int, onHome: () -> Unit)
     ) {
         Spacer(Modifier.weight(1f))
         Box(
-            Modifier.size(140.dp).clip(RoundedCornerShape(70.dp)).background(Palette.MintSoft),
+            Modifier
+                .size(140.dp)
+                .graphicsLayer {
+                    scaleX = pop.value
+                    scaleY = pop.value
+                }
+                .clip(RoundedCornerShape(70.dp))
+                .background(Palette.MintSoft),
             contentAlignment = Alignment.Center,
         ) { Text("🎉", fontSize = 64.sp) }
         Spacer(Modifier.height(24.dp))

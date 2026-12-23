@@ -41,6 +41,9 @@ class Store private constructor(private val prefs: SharedPreferences) {
         return (0 until arr.length()).map { routineFrom(arr.getJSONObject(it)) }
     }
 
+    /** The routine picked in the intro becomes the first one, instead of the default. */
+    fun startWith(template: Routine) = saveRoutines(listOf(copyOf(template)))
+
     fun routine(id: String): Routine? = routines().firstOrNull { it.id == id }
 
     /** Adds the routine, or replaces the one with the same id. */
@@ -140,6 +143,11 @@ class Store private constructor(private val prefs: SharedPreferences) {
     var reviewAsked: Boolean
         get() = prefs.getBoolean("reviewAsked", false)
         set(v) = prefs.edit().putBoolean("reviewAsked", v).apply()
+
+    /** Whether the intro has been seen. People who already used an earlier version don't get it. */
+    var onboarded: Boolean
+        get() = prefs.getBoolean("onboarded", false) || prefs.contains("routines")
+        set(v) = prefs.edit().putBoolean("onboarded", v).apply()
 
     var askedNotifications: Boolean
         get() = prefs.getBoolean("askedNotifications", false)

@@ -122,7 +122,7 @@ class StoreShotsTest {
     }
 
     @Test fun done() = shot("store_5_done") {
-        DoneContent(routine = morning, tookMs = 29 * Engine.MINUTE, streak = 7, onHome = {})
+        DoneContent(routine = morning, tookMs = 29 * Engine.MINUTE, streak = 7, onHome = {}, still = 0.3f)
     }
 
     @Test fun pick() = shot("store_6_templates") {
