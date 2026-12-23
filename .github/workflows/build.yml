@@ -94,14 +94,16 @@ jobs:
           path: app/src/test/snapshots/images/
 
       # Also keep the latest screenshots on a "screenshots" branch so they're easy to browse on GitHub.
+      # Main goes to "screenshots"; other branches to "screenshots-preview" (to check work before merging).
       - name: Publish screenshots to branch
-        if: github.ref == 'refs/heads/main'
+        if: github.event_name == 'push'
         run: |
+          TARGET=screenshots; [ "$GITHUB_REF" = "refs/heads/main" ] || TARGET=screenshots-preview
           mkdir -p /tmp/shots/store && cp app/src/test/snapshots/images/*.png /tmp/shots/
           cp app/build/store-shots/*.png /tmp/shots/store/ || true
           cd /tmp/shots
-          git init -q -b screenshots
+          git init -q -b "$TARGET"
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
           git add . && git commit -qm "Screenshots for ${GITHUB_SHA::7}"
-          git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" screenshots
+          git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" "$TARGET"
