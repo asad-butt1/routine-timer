@@ -28,6 +28,13 @@ It is a helpful planning tool. It does not diagnose, treat or cure anything.
 - Google Play's review box after the 3rd finished routine (once).
 - Targets Android 16 (API 36), and the release build is shrunk with R8.
 
+## What's new in version 0.3
+
+- A short **intro** on first open: what the app does, choosing the first routine, and turning on alerts.
+  It can be skipped, and people who already have routines don't see it.
+- **Animations**: steps slide in, screens fade, and confetti when a routine is finished. They follow the
+  phone's "Remove animations" setting.
+
 ## Getting the app onto your phone
 
 Every time code is pushed to GitHub, GitHub builds the app automatically.

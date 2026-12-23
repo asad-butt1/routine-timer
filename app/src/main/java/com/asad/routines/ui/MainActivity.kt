@@ -16,6 +16,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -53,6 +56,7 @@ import java.time.LocalTime
 private const val PRIVACY_URL = "https://github.com/asad-butt1/routine-timer/blob/main/PRIVACY.md"
 
 private sealed interface Screen {
+    data object Onboarding : Screen
     data object Home : Screen
     data object Pick : Screen
     /** [back] is where "back" returns to, e.g. a routine being edited. */
@@ -87,6 +91,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalAnimationApi::class)
 @Composable
 private fun App(incoming: Intent?, onIntentHandled: () -> Unit) {
     val context = LocalContext.current
@@ -95,10 +100,20 @@ private fun App(incoming: Intent?, onIntentHandled: () -> Unit) {
     val prices by Billing.prices.collectAsState()
     var premiumNote by remember { mutableStateOf<String?>(null) }
 
-    var routines by remember { mutableStateOf(store.routines()) }
+    // Read before the routines, because reading those creates the default one.
+    val firstOpen = remember { !store.onboarded }
+    var routines by remember { mutableStateOf(if (firstOpen) emptyList() else store.routines()) }
     var completions by remember { mutableStateOf(store.completions()) }
     var run by remember { mutableStateOf(store.run()) }
-    var screen by remember { mutableStateOf<Screen>(if (run != null) Screen.Run else Screen.Home) }
+    var screen by remember {
+        mutableStateOf<Screen>(
+            when {
+                firstOpen -> Screen.Onboarding
+                run != null -> Screen.Run
+                else -> Screen.Home
+            }
+        )
+    }
     var alertProblem by remember { mutableStateOf(AlertProblem.None) }
 
     fun refreshAlerts() {
@@ -130,9 +145,10 @@ private fun App(incoming: Intent?, onIntentHandled: () -> Unit) {
         onDispose { lifecycle.removeObserver(observer) }
     }
 
-    // Ask for notifications once, the first time the app opens.
-    LaunchedEffect(Unit) {
-        if (Build.VERSION.SDK_INT >= 33 && !store.askedNotifications) {
+    // Ask for notifications once. The intro asks by itself, unless it was skipped.
+    val inIntro = screen == Screen.Onboarding
+    LaunchedEffect(inIntro) {
+        if (!inIntro && Build.VERSION.SDK_INT >= 33 && !store.askedNotifications) {
             store.askedNotifications = true
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
@@ -192,148 +208,182 @@ private fun App(incoming: Intent?, onIntentHandled: () -> Unit) {
         onIntentHandled()
     }
 
-    when (val s = screen) {
-        Screen.Home -> {
-            val today = LocalDate.now().toEpochDay()
-            val atLimit = !premium && routines.size >= FREE_ROUTINE_LIMIT
-            HomeContent(
-                greeting = greeting(LocalTime.now().hour),
-                routines = routines,
-                doneToday = completions.filter { it.day == today }.map { it.routineId }.toSet(),
-                streak = Engine.streak(completions, today),
-                atFreeLimit = atLimit,
-                alertProblem = alertProblem,
-                onFixAlerts = ::fixAlerts,
-                onStart = { r ->
-                    run = Runner.start(context, r)
-                    screen = Screen.Run
-                },
-                onEdit = { r -> screen = Screen.Edit(r, isNew = false) },
-                onAdd = { if (atLimit) openPremium() else screen = Screen.Pick },
-                isPremium = premium,
-                onPremium = { openPremium() },
-                onPrivacy = {
-                    // runCatching: a phone without any browser can't open the page.
-                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_URL))) }
-                },
-            )
-        }
-
-        Screen.Pick -> {
-            BackHandler { goHome() }
-            PickTemplateContent(
-                templates = Templates.all,
-                onPick = { t -> screen = Screen.Edit(store.copyOf(t), isNew = true) },
-                onBlank = { screen = Screen.Edit(store.copyOf(Templates.blank), isNew = true) },
-                onBack = ::goHome,
-            )
-        }
-
-        is Screen.Premium -> {
-            val back: () -> Unit = {
-                val b = s.back
-                if (b != null) screen = b else goHome()
-            }
-            BackHandler { back() }
-            PremiumContent(
-                prices = prices,
-                isPremium = premium,
-                note = premiumNote,
-                onBuy = { yearly ->
-                    val activity = context as? Activity
-                    if (activity == null || !Billing.buy(activity, yearly)) {
-                        premiumNote = "Premium isn't available right now. Check your internet and try again."
-                        Billing.refresh(context)
-                    }
-                },
-                onRestore = {
-                    premiumNote = null
-                    Billing.restore(context) { found ->
-                        premiumNote = when (found) {
-                            true -> "Premium restored. Enjoy!"
-                            false -> "No Premium found on this Google account."
-                            null -> "Couldn't reach Google Play. Try again in a moment."
-                        }
-                    }
-                },
-                onCode = { code ->
-                    if (AccessCode.isValid(code)) {
-                        store.unlockWithCode()
-                        Reminders.scheduleAll(context)
-                        RoutinesWidget.refresh(context)
-                        premiumNote = "Code accepted. Premium is open."
-                    } else {
-                        premiumNote = "That code didn't work. Check it and try again."
-                    }
-                },
-                onBack = back,
-            )
-        }
-
-        is Screen.Edit -> {
-            BackHandler { goHome() }
-            EditContent(
-                draft = s.draft,
-                isNew = s.isNew,
-                onChange = { screen = s.copy(draft = it) },
-                onSave = {
-                    val saved = s.draft.copy(name = s.draft.name.trim(), steps = s.draft.steps.map { it.copy(title = it.title.trim()) })
-                    store.save(saved)
-                    Reminders.schedule(context, saved)
-                    goHome()
-                },
-                onDelete = {
-                    Reminders.cancel(context, s.draft.id)
-                    if (run?.routineId == s.draft.id) Runner.stop(context)
-                    store.delete(s.draft.id)
-                    run = store.run()
-                    goHome()
-                },
-                onBack = ::goHome,
-                isPremium = premium,
-                onNeedPremium = { openPremium(back = s) },
-            )
-        }
-
-        Screen.Run -> {
-            val current = run
-            val routine = current?.let { store.routine(it.routineId) }
-            if (current == null || routine == null || current.stepIndex > routine.steps.lastIndex) {
-                LaunchedEffect(Unit) { Runner.stop(context); run = null; goHome() }
-            } else {
-                RunScreen(
-                    routine = routine,
-                    run = current,
-                    onRunChange = { run = it },
-                    onFinished = { tookMs ->
-                        run = null
-                        completions = store.completions()
-                        screen = Screen.Done(routine, tookMs)
+    AnimatedContent(
+        targetState = screen,
+        transitionSpec = { screenChange() },
+        // Typing in the editor changes the draft, not the screen, so it must not animate.
+        contentKey = { it::class },
+        label = "screen",
+    ) { s ->
+        val leaving = transition.targetState == EnterExitState.PostExit
+        Box(Modifier.fillMaxSize().ignoreTouches(leaving)) {
+            when (s) {
+                Screen.Onboarding -> OnboardingScreen(
+                    templates = Templates.all,
+                    needsAlertPermission = alertProblem == AlertProblem.Notifications,
+                    onSkip = {
+                        store.onboarded = true
+                        goHome()
                     },
-                    onStopped = { run = null; goHome() },
+                    onFinish = { template, turnOnAlerts ->
+                        store.startWith(template)
+                        store.onboarded = true
+                        // They have answered now. The home screen still offers alerts if they said no.
+                        store.askedNotifications = true
+                        goHome()
+                        if (turnOnAlerts && Build.VERSION.SDK_INT >= 33) {
+                            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    },
                 )
-            }
-        }
 
-        is Screen.Done -> {
-            BackHandler { goHome() }
-            // After the 3rd finished routine, ask Google Play to show its review box (once ever;
-            // Play may still skip it).
-            LaunchedEffect(Unit) {
-                if (!store.reviewAsked && store.completions().size >= 3) {
-                    (context as? Activity)?.let { activity ->
-                        delay(1500)
-                        store.reviewAsked = true
-                        ReviewPrompt.show(activity)
+                Screen.Home -> {
+                    val today = LocalDate.now().toEpochDay()
+                    val atLimit = !premium && routines.size >= FREE_ROUTINE_LIMIT
+                    HomeContent(
+                        greeting = greeting(LocalTime.now().hour),
+                        routines = routines,
+                        doneToday = completions.filter { it.day == today }.map { it.routineId }.toSet(),
+                        streak = Engine.streak(completions, today),
+                        atFreeLimit = atLimit,
+                        alertProblem = alertProblem,
+                        onFixAlerts = ::fixAlerts,
+                        onStart = { r ->
+                            run = Runner.start(context, r)
+                            screen = Screen.Run
+                        },
+                        onEdit = { r -> screen = Screen.Edit(r, isNew = false) },
+                        onAdd = { if (atLimit) openPremium() else screen = Screen.Pick },
+                        isPremium = premium,
+                        onPremium = { openPremium() },
+                        onPrivacy = {
+                            // runCatching: a phone without any browser can't open the page.
+                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_URL))) }
+                        },
+                    )
+                }
+
+                Screen.Pick -> {
+                    BackHandler { goHome() }
+                    PickTemplateContent(
+                        templates = Templates.all,
+                        onPick = { t -> screen = Screen.Edit(store.copyOf(t), isNew = true) },
+                        onBlank = { screen = Screen.Edit(store.copyOf(Templates.blank), isNew = true) },
+                        onBack = ::goHome,
+                    )
+                }
+
+                is Screen.Premium -> {
+                    val back: () -> Unit = {
+                        val b = s.back
+                        if (b != null) screen = b else goHome()
+                    }
+                    BackHandler { back() }
+                    PremiumContent(
+                        prices = prices,
+                        isPremium = premium,
+                        note = premiumNote,
+                        onBuy = { yearly ->
+                            val activity = context as? Activity
+                            if (activity == null || !Billing.buy(activity, yearly)) {
+                                premiumNote = "Premium isn't available right now. Check your internet and try again."
+                                Billing.refresh(context)
+                            }
+                        },
+                        onRestore = {
+                            premiumNote = null
+                            Billing.restore(context) { found ->
+                                premiumNote = when (found) {
+                                    true -> "Premium restored. Enjoy!"
+                                    false -> "No Premium found on this Google account."
+                                    null -> "Couldn't reach Google Play. Try again in a moment."
+                                }
+                            }
+                        },
+                        onCode = { code ->
+                            if (AccessCode.isValid(code)) {
+                                store.unlockWithCode()
+                                Reminders.scheduleAll(context)
+                                RoutinesWidget.refresh(context)
+                                premiumNote = "Code accepted. Premium is open."
+                            } else {
+                                premiumNote = "That code didn't work. Check it and try again."
+                            }
+                        },
+                        onBack = back,
+                    )
+                }
+
+                is Screen.Edit -> {
+                    BackHandler { goHome() }
+                    EditContent(
+                        draft = s.draft,
+                        isNew = s.isNew,
+                        onChange = { screen = s.copy(draft = it) },
+                        onSave = {
+                            val saved = s.draft.copy(name = s.draft.name.trim(), steps = s.draft.steps.map { it.copy(title = it.title.trim()) })
+                            store.save(saved)
+                            Reminders.schedule(context, saved)
+                            goHome()
+                        },
+                        onDelete = {
+                            Reminders.cancel(context, s.draft.id)
+                            if (run?.routineId == s.draft.id) Runner.stop(context)
+                            store.delete(s.draft.id)
+                            run = store.run()
+                            goHome()
+                        },
+                        onBack = ::goHome,
+                        isPremium = premium,
+                        onNeedPremium = { openPremium(back = s) },
+                    )
+                }
+
+                Screen.Run -> {
+                    // While this screen fades out the run is already over, so keep showing the last one.
+                    val last = remember { arrayOf(run) }
+                    if (run != null) last[0] = run
+                    val stillHere = screen == Screen.Run
+                    val current = if (stillHere) run else last[0]
+                    val routine = current?.let { store.routine(it.routineId) }
+                    if (current == null || routine == null || current.stepIndex > routine.steps.lastIndex) {
+                        if (stillHere) LaunchedEffect(Unit) { Runner.stop(context); run = null; goHome() }
+                    } else {
+                        RunScreen(
+                            routine = routine,
+                            run = current,
+                            onRunChange = { run = it },
+                            onFinished = { tookMs ->
+                                run = null
+                                completions = store.completions()
+                                screen = Screen.Done(routine, tookMs)
+                            },
+                            onStopped = { run = null; goHome() },
+                        )
                     }
                 }
+
+                is Screen.Done -> {
+                    BackHandler { goHome() }
+                    // After the 3rd finished routine, ask Google Play to show its review box (once ever;
+                    // Play may still skip it).
+                    LaunchedEffect(Unit) {
+                        if (!store.reviewAsked && store.completions().size >= 3) {
+                            (context as? Activity)?.let { activity ->
+                                delay(1500)
+                                store.reviewAsked = true
+                                ReviewPrompt.show(activity)
+                            }
+                        }
+                    }
+                    DoneContent(
+                        routine = s.routine,
+                        tookMs = s.tookMs,
+                        streak = Engine.streak(completions, LocalDate.now().toEpochDay()),
+                        onHome = ::goHome,
+                    )
+                }
             }
-            DoneContent(
-                routine = s.routine,
-                tookMs = s.tookMs,
-                streak = Engine.streak(completions, LocalDate.now().toEpochDay()),
-                onHome = ::goHome,
-            )
         }
     }
 }

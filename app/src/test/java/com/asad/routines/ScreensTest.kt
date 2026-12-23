@@ -13,6 +13,7 @@ import com.asad.routines.ui.AlertProblem
 import com.asad.routines.ui.DoneContent
 import com.asad.routines.ui.EditContent
 import com.asad.routines.ui.HomeContent
+import com.asad.routines.ui.OnboardingContent
 import com.asad.routines.ui.Palette
 import com.asad.routines.ui.PickTemplateContent
 import com.asad.routines.ui.PremiumContent
@@ -40,6 +41,17 @@ class ScreensTest {
             }
         }
     }
+
+    private fun intro(page: Int, picked: Int = 0) = shot("0_intro_${page + 1}") {
+        OnboardingContent(
+            page = page, templates = Templates.all, picked = Templates.all[picked], needsAlertPermission = true,
+            onPick = {}, onNext = {}, onSkip = {}, onFinish = {},
+        )
+    }
+
+    @Test fun introWhat() = intro(0)
+    @Test fun introRoutine() = intro(1, picked = 1)
+    @Test fun introAlerts() = intro(2)
 
     @Test fun home() = shot("1_home") {
         HomeContent(
@@ -113,7 +125,7 @@ class ScreensTest {
     }
 
     @Test fun done() = shot("6_done") {
-        DoneContent(routine = morning, tookMs = 31 * Engine.MINUTE, streak = 5, onHome = {})
+        DoneContent(routine = morning, tookMs = 31 * Engine.MINUTE, streak = 5, onHome = {}, still = 0.3f)
     }
 
     @Test fun premium() = shot("7_premium") {
