@@ -105,13 +105,15 @@ private fun App(incoming: Intent?, onIntentHandled: () -> Unit) {
     var routines by remember { mutableStateOf(if (firstOpen) emptyList() else store.routines()) }
     var completions by remember { mutableStateOf(store.completions()) }
     var run by remember { mutableStateOf(store.run()) }
-    var screen by remember { mutableStateOf(
+    var screen by remember {
+        mutableStateOf<Screen>(
             when {
                 firstOpen -> Screen.Onboarding
                 run != null -> Screen.Run
                 else -> Screen.Home
             }
-        ) }
+        )
+    }
     var alertProblem by remember { mutableStateOf(AlertProblem.None) }
 
     fun refreshAlerts() {
